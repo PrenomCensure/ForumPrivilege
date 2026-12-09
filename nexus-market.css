@@ -202,7 +202,7 @@
 
 
 /* Kawaii badge sprite: three illustrations absent from the shared ImgBB album */
-#nexus-market .nxm-badge-art { position:relative; overflow:hidden; }
+#nexus-market .nxm-badge-art { position:relative; overflow:hidden; width:150px; height:150px; min-height:150px; margin:-2px auto 8px; }
 #nexus-market .nxm-badge-art img[src*="nexus-market-missing-badges.avif"] {
   position:absolute; top:0; left:0; display:block;
   width:300% !important; height:100% !important;
