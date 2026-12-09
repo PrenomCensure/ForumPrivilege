@@ -1,0 +1,79 @@
+name: Import NEXUS MARKET kawaii badges
+
+on:
+  push:
+    paths:
+      - ".github/workflows/import-nexus-market-badges.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-badges:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Download album images and assign badge filenames
+        run: |
+          python - <<'PY'
+          import re, html, io, os, requests
+          from urllib.parse import urlparse
+          from PIL import Image
+
+          album_url = "https://ibb.co/album/vDZ3gZ"
+          headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
+          response = requests.get(album_url, headers=headers, timeout=40)
+          response.raise_for_status()
+          page = html.unescape(response.text).replace("\\/", "/")
+
+          urls = []
+          patterns = [
+              r'https?://i\\.ibb\\.co/[^"\\'<>\\s]+',
+              r'https?://ibb\\.co/[^"\\'<>\\s]+'
+          ]
+          for pattern in patterns:
+              for match in re.findall(pattern, page):
+                  u = match.rstrip("),;")
+                  if "i.ibb.co/" in u and u not in urls:
+                      urls.append(u)
+
+          if len(urls) < 25:
+              raise SystemExit(f"Album parsed but only {len(urls)} direct image URLs found. Page size={len(page)}. First URLs: {urls[:5]}")
+
+          # Order corresponds to the 25 badge illustrations supplied in the conversation.
+          badge_ids = [
+              "story_architect", "still_here", "first_quarter", "first_month", "old_guard",
+              "plot_twister", "blackout_survivor", "city_explorer", "borough_hopper", "long_story",
+              "marathon_writer", "early_bird", "night_owl", "time_traveler", "together_cast",
+              "solo_act", "story_line", "triple_feature", "open_channel", "signal_booster",
+              "good_signal", "cross_cast", "crossroads", "final_curtain", "first_scene"
+          ]
+
+          os.makedirs("nexus-market-import", exist_ok=True)
+          for index, (badge_id, url) in enumerate(zip(badge_ids, urls[:25]), start=1):
+              image_response = requests.get(url, headers=headers, timeout=40)
+              image_response.raise_for_status()
+              image = Image.open(io.BytesIO(image_response.content)).convert("RGBA")
+              image.thumbnail((600, 600), Image.Resampling.LANCZOS)
+              output = f"nexus_kawaii_{badge_id}.webp"
+              image.save(output, "WEBP", quality=90, method=6)
+              print(f"{index:02d} {badge_id} <- {url} ({len(image_response.content)} bytes)")
+
+          PY
+
+      - name: Commit imported badge images
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add nexus_kawaii_*.webp
+          if git diff --cached --quiet; then
+            echo "No badge image changes to commit."
+          else
+            git commit -m "Import NEXUS MARKET kawaii badge artwork"
+            git push
+          fi
