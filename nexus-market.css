@@ -199,3 +199,15 @@
 @media (prefers-reduced-motion: reduce) {
   #nexus-market *, #nexus-market *::before, #nexus-market *::after { transition:none !important; scroll-behavior:auto !important; }
 }
+
+
+/* Kawaii badge sprite: three illustrations absent from the shared ImgBB album */
+#nexus-market .nxm-badge-art { position:relative; overflow:hidden; }
+#nexus-market .nxm-badge-art img[src*="nexus-market-missing-badges.avif"] {
+  position:absolute; top:0; left:0; display:block;
+  width:300% !important; height:100% !important;
+  max-width:none !important; max-height:none !important;
+  object-fit:fill !important;
+}
+#nexus-market .nxm-badge-art img[src*="nexus-market-missing-badges.avif"][alt$="FINAL CURTAIN"] { left:-100%; }
+#nexus-market .nxm-badge-art img[src*="nexus-market-missing-badges.avif"][alt$="FIRST SCENE"] { left:-200%; }
