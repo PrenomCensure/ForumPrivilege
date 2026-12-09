@@ -35,7 +35,7 @@ jobs:
           page = unquote(html.unescape(response.text)).replace("\\/", "/")
 
           # ImgBB stores full-size image URLs in an encoded JSON attribute.
-          matches = re.findall(r'"thumb":\{[^}]*\}[^}]*?"url":"(https?://i[.]ibb[.]co/[^"]+)"', page)
+          matches = re.findall(r'<img[^>]+src="(https?://i[.]ibb[.]co/[^"]+)"', page, flags=re.I)
           badge_ids = [
               "story_architect", "plot_twister", "long_story", "marathon_writer", "together_cast",
               "solo_act", "story_line", "triple_feature", "first_month", "first_quarter",
@@ -51,7 +51,10 @@ jobs:
               stem = os.path.splitext(filename)[0]
               if stem.startswith("nexus-"):
                   stem = stem[6:]
+              stem = re.sub(r"-[0-9]+$", "", stem)
               badge_id = stem.replace("-", "_")
+              aliases = {"storyline": "story_line", "one_month": "first_month", "three_months": "first_quarter", "six_months": "still_here", "one_year": "old_guard"}
+              badge_id = aliases.get(badge_id, badge_id)
               if badge_id in badge_ids and badge_id not in by_id:
                   by_id[badge_id] = url
 
