@@ -58,6 +58,7 @@ jobs:
           missing = [badge_id for badge_id in badge_ids if badge_id not in by_id]
           print("Matched badge files:", len(by_id), "of", len(badge_ids))
           print("Matched IDs:", sorted(by_id))
+          print("All album filenames:", [os.path.basename(urlparse(u).path) for u in matches])
           if missing:
               raise SystemExit(f"Missing badge filenames in ImgBB album: {missing}")
 
