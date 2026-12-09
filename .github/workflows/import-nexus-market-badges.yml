@@ -22,7 +22,6 @@ jobs:
         run: |
           python - <<'PY'
           import re, html, io, os, requests
-          from urllib.parse import urlparse
           from PIL import Image
 
           album_url = "https://ibb.co/album/vDZ3gZ"
@@ -32,20 +31,13 @@ jobs:
           page = html.unescape(response.text).replace("\\/", "/")
 
           urls = []
-          patterns = [
-              r'https?://i\\.ibb\\.co/[^"\\'<>\\s]+',
-              r'https?://ibb\\.co/[^"\\'<>\\s]+'
-          ]
-          for pattern in patterns:
-              for match in re.findall(pattern, page):
-                  u = match.rstrip("),;")
-                  if "i.ibb.co/" in u and u not in urls:
-                      urls.append(u)
+          for match in re.findall(r"https?://i\\.ibb\\.co/[A-Za-z0-9._/-]+", page):
+              if match not in urls:
+                  urls.append(match)
 
           if len(urls) < 25:
-              raise SystemExit(f"Album parsed but only {len(urls)} direct image URLs found. Page size={len(page)}. First URLs: {urls[:5]}")
+              raise SystemExit(f"Only {len(urls)} direct image URLs found. Page size={len(page)}. Snippet={page[:1000]}")
 
-          # Order corresponds to the 25 badge illustrations supplied in the conversation.
           badge_ids = [
               "story_architect", "still_here", "first_quarter", "first_month", "old_guard",
               "plot_twister", "blackout_survivor", "city_explorer", "borough_hopper", "long_story",
@@ -54,7 +46,6 @@ jobs:
               "good_signal", "cross_cast", "crossroads", "final_curtain", "first_scene"
           ]
 
-          os.makedirs("nexus-market-import", exist_ok=True)
           for index, (badge_id, url) in enumerate(zip(badge_ids, urls[:25]), start=1):
               image_response = requests.get(url, headers=headers, timeout=40)
               image_response.raise_for_status()
