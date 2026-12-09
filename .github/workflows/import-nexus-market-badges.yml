@@ -24,8 +24,8 @@ jobs:
       - name: Download album images and assign badge filenames
         run: |
           python - <<'PY'
-          import re, html, io, os, requests
-          from urllib.parse import unquote
+          import re, html, io, os, time, requests
+          from urllib.parse import unquote, urlparse
           from PIL import Image
 
           album_url = "https://ibb.co/album/vDZ3gZ"
@@ -36,30 +36,56 @@ jobs:
 
           # ImgBB stores full-size image URLs in an encoded JSON attribute.
           matches = re.findall(r'"thumb":\{[^}]*\}[^}]*?"url":"(https?://i[.]ibb[.]co/[^"]+)"', page)
-          urls = list(dict.fromkeys(matches))
-          print("Full-size image URLs found:", len(urls))
-          print("First three:", urls[:3])
-
-          if len(urls) < 25:
-              raise SystemExit(f"Only {len(urls)} full-size image URLs found. Page size={len(page)}")
-
-
           badge_ids = [
-              "story_architect", "still_here", "first_quarter", "first_month", "old_guard",
-              "plot_twister", "blackout_survivor", "city_explorer", "borough_hopper", "long_story",
-              "marathon_writer", "early_bird", "night_owl", "time_traveler", "together_cast",
-              "solo_act", "story_line", "triple_feature", "open_channel", "signal_booster",
-              "good_signal", "cross_cast", "crossroads", "final_curtain", "first_scene"
+              "story_architect", "plot_twister", "long_story", "marathon_writer", "together_cast",
+              "solo_act", "story_line", "triple_feature", "first_month", "first_quarter",
+              "still_here", "old_guard", "early_bird", "night_owl", "time_traveler",
+              "blackout_survivor", "city_explorer", "borough_hopper", "first_scene", "final_curtain",
+              "cross_cast", "open_channel", "signal_booster", "good_signal", "crossroads"
           ]
 
-          for index, (badge_id, url) in enumerate(zip(badge_ids, urls[:25]), start=1):
-              image_response = requests.get(url, headers=headers, timeout=40)
-              image_response.raise_for_status()
+          # Use the actual ImgBB filename, not album display order, to avoid mismatching badges.
+          by_id = {}
+          for url in matches:
+              filename = os.path.basename(urlparse(url).path).lower()
+              stem = os.path.splitext(filename)[0]
+              if stem.startswith("nexus-"):
+                  stem = stem[6:]
+              badge_id = stem.replace("-", "_")
+              if badge_id in badge_ids and badge_id not in by_id:
+                  by_id[badge_id] = url
+
+          missing = [badge_id for badge_id in badge_ids if badge_id not in by_id]
+          print("Matched badge files:", len(by_id), "of", len(badge_ids))
+          print("Matched IDs:", sorted(by_id))
+          if missing:
+              raise SystemExit(f"Missing badge filenames in ImgBB album: {missing}")
+
+          session = requests.Session()
+          session.headers.update(headers)
+          for index, badge_id in enumerate(badge_ids, start=1):
+              url = by_id[badge_id]
+              image_response = None
+              for attempt in range(5):
+                  try:
+                      image_response = session.get(url, timeout=40)
+                      if image_response.status_code == 503 and attempt < 4:
+                          time.sleep(2 ** attempt)
+                          continue
+                      image_response.raise_for_status()
+                      break
+                  except requests.RequestException:
+                      if attempt == 4:
+                          raise
+                      time.sleep(2 ** attempt)
+
               image = Image.open(io.BytesIO(image_response.content)).convert("RGBA")
               image.thumbnail((600, 600), Image.Resampling.LANCZOS)
               output = f"nexus_kawaii_{badge_id}.webp"
               image.save(output, "WEBP", quality=90, method=6)
               print(f"{index:02d} {badge_id} <- {url} ({len(image_response.content)} bytes)")
+              time.sleep(1)
+
 
           PY
 
