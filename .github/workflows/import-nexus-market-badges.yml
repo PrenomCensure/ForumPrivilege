@@ -25,29 +25,24 @@ jobs:
         run: |
           python - <<'PY'
           import re, html, io, os, requests
+          from urllib.parse import unquote
           from PIL import Image
 
           album_url = "https://ibb.co/album/vDZ3gZ"
           headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
           response = requests.get(album_url, headers=headers, timeout=40)
           response.raise_for_status()
-          page = html.unescape(response.text).replace("\\/", "/")
+          page = unquote(html.unescape(response.text)).replace("\\/", "/")
 
-          urls = []
-          patterns = [
-              r"(?:https?:)?//i\\.ibb\\.co/[A-Za-z0-9._/?=&%-]+",
-              r"https?://ibb\\.co/[A-Za-z0-9._/?=&%-]+"
-          ]
-          for pattern in patterns:
-              for match in re.findall(pattern, page):
-                  if "i.ibb.co/" in match and match not in urls:
-                      urls.append(match if match.startswith("http") else "https:" + match)
+          # ImgBB stores full-size image URLs in an encoded JSON attribute.
+          matches = re.findall(r'"thumb":\{[^}]*\}[^}]*?"url":"(https?://i[.]ibb[.]co/[^"]+)"', page)
+          urls = list(dict.fromkeys(matches))
+          print("Full-size image URLs found:", len(urls))
+          print("First three:", urls[:3])
 
           if len(urls) < 25:
-              print("URL count:", len(urls), "page size:", len(page))
-              for hit in list(re.finditer("ibb\\.co", page, re.I))[:30]:
-                  print("CONTEXT:", repr(page[max(0, hit.start()-120):hit.start()+300]))
-              raise SystemExit("Could not extract all 25 direct image URLs from the album page.")
+              raise SystemExit(f"Only {len(urls)} full-size image URLs found. Page size={len(page)}")
+
 
           badge_ids = [
               "story_architect", "still_here", "first_quarter", "first_month", "old_guard",
