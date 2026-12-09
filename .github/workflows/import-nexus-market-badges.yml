@@ -1,4 +1,4 @@
-name: Import NEXUS MARKET kawaii badges
+name: Import NEXUS MARKET image URLs
 
 on:
   push:
@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 jobs:
-  import-badges:
+  collect-image-urls:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -18,24 +18,20 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Install image converter
-        run: python -m pip install --quiet pillow requests
-
-      - name: Download album images and assign badge filenames
+      - name: Extract image URLs from the shared album
         run: |
           python - <<'PY'
-          import re, html, io, os, time, requests
+          import re, html, json, os
           from urllib.parse import unquote, urlparse
-          from PIL import Image
 
           album_url = "https://ibb.co/album/vDZ3gZ"
-          headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36", "Referer": "https://ibb.co/album/vDZ3gZ", "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8"}
+          import requests
+          headers = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36"}
           response = requests.get(album_url, headers=headers, timeout=40)
           response.raise_for_status()
           page = unquote(html.unescape(response.text)).replace("\\/", "/")
-
-          # ImgBB stores full-size image URLs in an encoded JSON attribute.
           matches = re.findall(r'<img[^>]+src="(https?://i[.]ibb[.]co/[^"]+)"', page, flags=re.I)
+
           badge_ids = [
               "story_architect", "plot_twister", "long_story", "marathon_writer", "together_cast",
               "solo_act", "story_line", "triple_feature", "first_month", "first_quarter",
@@ -44,7 +40,6 @@ jobs:
               "cross_cast", "open_channel", "signal_booster", "good_signal", "crossroads"
           ]
 
-          # Use the actual ImgBB filename, not album display order, to avoid mismatching badges.
           by_id = {}
           for url in matches:
               filename = os.path.basename(urlparse(url).path).lower()
@@ -58,51 +53,20 @@ jobs:
               if badge_id in badge_ids and badge_id not in by_id:
                   by_id[badge_id] = url
 
-          missing = [badge_id for badge_id in badge_ids if badge_id not in by_id]
-          print("Matched badge files:", len(by_id), "of", len(badge_ids))
-          print("Matched IDs:", sorted(by_id))
-          print("All album filenames:", [os.path.basename(urlparse(u).path) for u in matches])
-          if missing:
-              print("These four illustrations will be added separately:", missing)
-
-          session = requests.Session()
-          session.headers.update(headers)
-          for index, badge_id in enumerate(badge_ids, start=1):
-              if badge_id not in by_id:
-                  continue
-              url = by_id[badge_id]
-              image_response = None
-              for attempt in range(7):
-                  try:
-                      image_response = session.get(url, timeout=40)
-                      if image_response.status_code == 503 and attempt < 6:
-                          time.sleep(2 ** attempt)
-                          continue
-                      image_response.raise_for_status()
-                      break
-                  except requests.RequestException:
-                      if attempt == 6:
-                          raise
-                      time.sleep(2 ** attempt)
-
-              image = Image.open(io.BytesIO(image_response.content)).convert("RGBA")
-              image.thumbnail((600, 600), Image.Resampling.LANCZOS)
-              output = f"nexus_kawaii_{badge_id}.webp"
-              image.save(output, "WEBP", quality=90, method=6)
-              print(f"{index:02d} {badge_id} <- {url} ({len(image_response.content)} bytes)")
-              time.sleep(1)
-
-
+          print("Found", len(by_id), "of", len(badge_ids), "badge image URLs.")
+          print("Missing:", [x for x in badge_ids if x not in by_id])
+          with open("nexus-market-image-urls.json", "w", encoding="utf-8") as f:
+              json.dump(by_id, f, ensure_ascii=False, indent=2)
           PY
 
-      - name: Commit imported badge images
+      - name: Commit image URL index
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add nexus_kawaii_*.webp
+          git add nexus-market-image-urls.json
           if git diff --cached --quiet; then
-            echo "No badge image changes to commit."
+            echo "No URL changes."
           else
-            git commit -m "Import NEXUS MARKET kawaii badge artwork"
+            git commit -m "Add NEXUS MARKET badge image URL index"
             git push
           fi
