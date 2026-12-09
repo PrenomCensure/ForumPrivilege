@@ -34,12 +34,20 @@ jobs:
           page = html.unescape(response.text).replace("\\/", "/")
 
           urls = []
-          for match in re.findall(r"https?://i\\.ibb\\.co/[A-Za-z0-9._/-]+", page):
-              if match not in urls:
-                  urls.append(match)
+          patterns = [
+              r"(?:https?:)?//i\\.ibb\\.co/[A-Za-z0-9._/?=&%-]+",
+              r"https?://ibb\\.co/[A-Za-z0-9._/?=&%-]+"
+          ]
+          for pattern in patterns:
+              for match in re.findall(pattern, page):
+                  if "i.ibb.co/" in match and match not in urls:
+                      urls.append(match if match.startswith("http") else "https:" + match)
 
           if len(urls) < 25:
-              raise SystemExit(f"Only {len(urls)} direct image URLs found. Page size={len(page)}. Snippet={page[:1000]}")
+              print("URL count:", len(urls), "page size:", len(page))
+              for hit in list(re.finditer("ibb\\.co", page, re.I))[:30]:
+                  print("CONTEXT:", repr(page[max(0, hit.start()-120):hit.start()+300]))
+              raise SystemExit("Could not extract all 25 direct image URLs from the album page.")
 
           badge_ids = [
               "story_architect", "still_here", "first_quarter", "first_month", "old_guard",
